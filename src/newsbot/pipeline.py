@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast
 from django.db import DatabaseError, IntegrityError, OperationalError
 
 from after_analysis import run_hooks
+from newsbot.agents.summarization_agent import StorySummaryUnavailableError
 from newsbot.constants import TZ, label_for_score
 from newsbot.managers import AgentManager, DatabaseManager
 from newsbot.models import (
@@ -202,14 +203,17 @@ class PipelineOrchestrator:
     def _summarize_stories(
         self,
         top_stories: list[Story],
+        results: Results,
     ) -> list[StoryAnalysis]:
         """
         Step 3: Summarize articles for each story.
 
-        Summarize by source using two-pass summarization.
+        Summarize by source using two-pass summarization. A story with
+        no usable summary is dropped and recorded in results.errors.
 
         Args:
             top_stories: List of top stories to summarize
+            results: Results object that collects errors
 
         Returns:
             List of story analyses with summaries
@@ -227,7 +231,12 @@ class PipelineOrchestrator:
             )
 
             # Summarize story using two-pass approach
-            self.agent_manager.summarizer.summarize_story(story)
+            try:
+                self.agent_manager.summarizer.summarize_story(story)
+            except StorySummaryUnavailableError as e:
+                logger.warning(f"Dropping story from report: {e}")
+                results.errors.append(str(e))
+                continue
 
             source_summaries: dict[str, list[SummaryItem]] = defaultdict(list)
             for article in story.articles:
@@ -248,8 +257,8 @@ class PipelineOrchestrator:
 
         logger.info(
             "Summarized "
-            f"{sum(len(story.articles) for story in top_stories)} "
-            f"articles across {len(top_stories)} stories",
+            f"{sum(len(a['story'].articles) for a in story_analyses)} "
+            f"articles across {len(story_analyses)} stories",
         )
 
         return story_analyses
@@ -545,7 +554,15 @@ class PipelineOrchestrator:
             if top_stories is None:
                 return results
 
-            story_analyses = self._summarize_stories(top_stories)
+            story_analyses = self._summarize_stories(top_stories, results)
+            if not story_analyses:
+                logger.error("No story has a usable summary. Stopping.")
+                self._set_timing(results)
+                self._record_validation_stats(results)
+                return results
+            # Dropped stories stay out of the results.
+            top_stories = [analysis["story"] for analysis in story_analyses]
+            results.stories_count = len(top_stories)
             self._analyze_sentiment(story_analyses)
             report_path = self._generate_report(story_analyses)
 

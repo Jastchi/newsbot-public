@@ -25,6 +25,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from newsbot.llm_provider._utils import BlockedResponseError
 from newsbot.llm_provider.gemini import (
     DEFAULT_GEMINI_MODEL,
     GEMINI_MAX_RETRIES,
@@ -154,6 +155,7 @@ __all__ = [
     "GEMINI_MAX_RETRIES",
     "HTTP_SERVICE_UNAVAILABLE",
     "HTTP_TOO_MANY_REQUESTS",
+    "BlockedResponseError",
     "GeminiProvider",
     "LLMProvider",
     "OllamaProvider",

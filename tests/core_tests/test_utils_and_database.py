@@ -451,6 +451,7 @@ class TestLLMProvider:
         mock_candidate = MagicMock()
         mock_candidate.finish_reason = "SAFETY"
         mock_response.candidates = [mock_candidate]
+        mock_response.prompt_feedback.block_reason = None
 
         mock_client = MagicMock()
         mock_client.models.generate_content.return_value = mock_response
@@ -519,7 +520,8 @@ class TestLLMProvider:
 
         mock_response = MagicMock()
         mock_response.text = None
-        mock_response.candidates = []
+        mock_response.candidates = [MagicMock()]
+        mock_response.prompt_feedback.block_reason = None
 
         mock_client = MagicMock()
         mock_client.models.generate_content.return_value = mock_response
@@ -590,7 +592,8 @@ class TestLLMProvider:
 
         mock_response = MagicMock()
         mock_response.text = None
-        mock_response.candidates = []
+        mock_response.candidates = [MagicMock()]
+        mock_response.prompt_feedback.block_reason = None
 
         mock_client = MagicMock()
         mock_client.models.generate_content.return_value = mock_response

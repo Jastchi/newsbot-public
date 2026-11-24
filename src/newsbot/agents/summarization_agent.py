@@ -16,7 +16,11 @@ from newsbot.constants import (
     MAX_ARTICLE_CONTENT_LENGTH,
     MAX_ARTICLE_LENGTH_FALLBACK,
 )
-from newsbot.llm_provider import LLMProvider, get_llm_provider
+from newsbot.llm_provider import (
+    BlockedResponseError,
+    LLMProvider,
+    get_llm_provider,
+)
 from newsbot.models import Article, ValidationStats
 from utilities.models import ConfigModel
 
@@ -34,6 +38,10 @@ LANGUAGE_NAMES = {
     "fr": "French",
     "it": "Italian",
 }
+
+
+class StorySummaryUnavailableError(Exception):
+    """No article produced a usable story summary."""
 
 
 class SummarizationAgent:
@@ -141,6 +149,9 @@ class SummarizationAgent:
 
             logger.debug(f"Summarized article: {article.title[:50]}...")
 
+        except BlockedResponseError:
+            logger.warning(f"Article '{article.title}' blocked; no summary")
+            return ""
         except Exception:
             logger.exception(f"Error summarizing article '{article.title}'")
             return (
@@ -172,7 +183,11 @@ class SummarizationAgent:
 
         if self.two_pass_enabled:
             return self._summarize_story_multi_pass(story)
-        return self.summarize_articles_batch(story.articles)
+        summaries = self.summarize_articles_batch(story.articles)
+        if not any(summaries.values()):
+            msg = f"No article summary for '{story.title}'"
+            raise StorySummaryUnavailableError(msg)
+        return summaries
 
     def _summarize_story_multi_pass(
         self,
@@ -342,6 +357,9 @@ class SummarizationAgent:
         Returns:
             Cumulative story summary
 
+        Raises:
+            StorySummaryUnavailableError: No article produced a summary.
+
         """
         articles = self._sort_articles(story.articles)
 
@@ -368,17 +386,30 @@ class SummarizationAgent:
                         story_summary,
                     )
 
-                    story_summary = self.provider.generate(
+                    updated = self.provider.generate(
                         prompt,
                         {
                             "temperature": self.temperature,
                             "num_predict": self.max_tokens,
                         },
                     )
+                    if not updated:
+                        logger.warning(
+                            f"Empty reply for '{article.title}'; "
+                            "keeping previous story summary",
+                        )
+                        continue
+                    story_summary = updated
                     logger.debug(
                         f"Updated story summary with: {article.title[:50]}...",
                     )
 
+                except BlockedResponseError:
+                    logger.warning(
+                        f"Article '{article.title}' blocked; "
+                        "keeping previous story summary",
+                    )
+                    continue
                 except Exception:
                     logger.exception(
                         f"Error processing article '{article.title}' "
@@ -387,7 +418,8 @@ class SummarizationAgent:
                     continue
 
         if not story_summary:
-            return "Story summary could not be generated."
+            msg = f"No story summary for '{story.title}'"
+            raise StorySummaryUnavailableError(msg)
 
         # Validate and fix the final summary
         prompt_context = (
@@ -540,6 +572,9 @@ class SummarizationAgent:
                 f"Extracted additional points from: {article.title[:50]}...",
             )
 
+        except BlockedResponseError:
+            logger.warning(f"Article '{article.title}' blocked; no points")
+            return ""
         except Exception:
             logger.exception(
                 f"Error extracting additional points from '{article.title}'",

@@ -920,3 +920,95 @@ class TestTwoPassSummarization:
         # Verify all sources have summaries
         for source in sample_story.sources:
             assert source in sample_story.source_additional_points
+
+
+class TestBlockedPrompts:
+    """A provider block must not leak placeholders or raw excerpts."""
+
+    @pytest.fixture
+    def make_agent(self, sample_config):
+        def _make(generate):
+            provider = create_mock_provider()
+            provider.generate.side_effect = generate
+            with (
+                patch(
+                    "newsbot.agents.summarization_agent.get_llm_provider",
+                    return_value=provider,
+                ),
+                patch(
+                    "newsbot.agents.judge_agent.get_llm_provider",
+                    return_value=provider,
+                ),
+                patch(
+                    "newsbot.agents.name_validation_agent.get_llm_provider",
+                    return_value=provider,
+                ),
+            ):
+                return SummarizationAgent(sample_config), provider
+
+        return _make
+
+    @pytest.fixture
+    def story(self, sample_articles):
+        from newsbot.agents.story_clustering_agent import Story
+
+        return Story(
+            story_id="s",
+            title="T",
+            articles=sample_articles[:2],
+            earliest_date=sample_articles[0].published_date,
+            latest_date=sample_articles[1].published_date,
+        )
+
+    def test_build_keeps_previous_summary_when_last_article_blocked(
+        self, make_agent, story,
+    ):
+        from newsbot.llm_provider import BlockedResponseError
+
+        agent, _ = make_agent(
+            ["Good summary.", BlockedResponseError("PROHIBITED_CONTENT")],
+        )
+        assert agent._build_story_summary(story) == "Good summary."
+
+    def test_all_blocked_skips_refine_and_raises(self, make_agent, story):
+        from newsbot.agents.summarization_agent import (
+            StorySummaryUnavailableError,
+        )
+        from newsbot.llm_provider import BlockedResponseError
+
+        agent, provider = make_agent(BlockedResponseError("PROHIBITED"))
+        with pytest.raises(StorySummaryUnavailableError):
+            agent.summarize_story(story)
+        assert provider.generate.call_count == len(story.articles)
+
+    def test_blocked_article_gets_no_summary_or_excerpt(
+        self, make_agent, sample_articles,
+    ):
+        from newsbot.llm_provider import BlockedResponseError
+
+        agent, _ = make_agent(BlockedResponseError("PROHIBITED"))
+        article = sample_articles[0]
+        assert agent.summarize_article(article) == ""
+        assert agent._extract_additional_points(article, "summary") == ""
+
+    def test_other_errors_keep_excerpt_fallback(
+        self, make_agent, sample_articles,
+    ):
+        agent, _ = make_agent(RuntimeError("network"))
+        article = sample_articles[0]
+        assert agent.summarize_article(article) == article.content
+
+    def test_empty_completion_keeps_previous_summary(self, make_agent, story):
+        agent, _ = make_agent(["Good summary.", ""])
+        assert agent._build_story_summary(story) == "Good summary."
+
+    def test_single_pass_all_blocked_raises(self, make_agent, story):
+        from newsbot.agents.summarization_agent import (
+            StorySummaryUnavailableError,
+        )
+        from newsbot.llm_provider import BlockedResponseError
+
+        agent, _ = make_agent(BlockedResponseError("PROHIBITED"))
+        agent.two_pass_enabled = False
+        with pytest.raises(StorySummaryUnavailableError):
+            agent.summarize_story(story)

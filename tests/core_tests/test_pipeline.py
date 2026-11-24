@@ -107,6 +107,23 @@ class TestWeeklyAnalysis:
         )
 
 
+class TestWeeklyAllStoriesDropped:
+    def test_no_report_and_not_successful(self, orchestrator):
+        orchestrator._weekly_step1_load_articles = Mock(
+            return_value=[_article()],
+        )
+        orchestrator._weekly_step2_identify_stories = Mock(
+            return_value=[SimpleNamespace(title="S", articles=[_article()])],
+        )
+        orchestrator._summarize_stories = Mock(return_value=[])
+        orchestrator._generate_report = Mock()
+
+        result = orchestrator.run_weekly_analysis()
+
+        assert result.success is False
+        orchestrator._generate_report.assert_not_called()
+
+
 class TestDatabaseManager:
     @pytest.fixture
     def news_config(self):
@@ -372,7 +389,7 @@ class TestPipelineInternalMethods:
 
         orchestrator.agent_manager.summarizer.summarize_story = Mock()
 
-        result = orchestrator._summarize_stories(top_stories)
+        result = orchestrator._summarize_stories(top_stories, Results())
 
         # Verify summarizer was called
         orchestrator.agent_manager.summarizer.summarize_story.assert_called_once_with(
@@ -384,6 +401,21 @@ class TestPipelineInternalMethods:
         assert "story" in result[0]
         assert "source_summaries" in result[0]
         assert result[0]["story"] is story
+
+    def test_summarize_stories_drops_story_without_summary(self, orchestrator):
+        """A story with no usable summary is dropped and recorded."""
+        from newsbot.agents.summarization_agent import (
+            StorySummaryUnavailableError,
+        )
+
+        story = SimpleNamespace(title="Bad", articles=[_article(1)])
+        orchestrator.agent_manager.summarizer.summarize_story = Mock(
+            side_effect=StorySummaryUnavailableError("No story summary"),
+        )
+        results = Results()
+
+        assert orchestrator._summarize_stories([story], results) == []
+        assert results.errors == ["No story summary"]
 
     def test_analyze_sentiment_analyzes_per_article(self, orchestrator):
         """Test that _analyze_sentiment analyzes sentiment per article."""

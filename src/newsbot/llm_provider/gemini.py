@@ -19,6 +19,7 @@ from tenacity import (
 )
 
 from newsbot.llm_provider._utils import (
+    BlockedResponseError,
     get_options,
     with_date_context,
     with_date_prompt,
@@ -84,17 +85,25 @@ class GeminiProvider:
         return get_options(self, options)
 
     @staticmethod
-    def _warn_empty_response(
-        response: object, label: str = "response",
-    ) -> None:
-        finish_reason = "unknown"
+    def _handle_empty_response(response: object, label: str) -> None:
+        """
+        Log an empty response; raise if the prompt was blocked.
+
+        A block means no candidates or a prompt_feedback.block_reason.
+        A real empty completion (candidates present) is not an error.
+        """
         candidates = getattr(response, "candidates", None)
-        if candidates:
-            finish_reason = str(candidates[0].finish_reason)
+        feedback = getattr(response, "prompt_feedback", None)
+        block_reason = getattr(feedback, "block_reason", None)
+        if block_reason or not candidates:
+            reason = str(block_reason or "no candidates")
+            logger.warning("Gemini blocked the prompt: %s", reason)
+            msg = f"Gemini blocked the prompt: {reason}"
+            raise BlockedResponseError(msg)
         logger.warning(
             "Gemini returned empty %s. Finish reason: %s",
             label,
-            finish_reason,
+            candidates[0].finish_reason,
         )
 
     def __init__(self, config: ConfigModel) -> None:
@@ -159,7 +168,7 @@ class GeminiProvider:
         )
 
         if not response.text:
-            self._warn_empty_response(response, "response")
+            self._handle_empty_response(response, "response")
             return ""
 
         return response.text.strip()
@@ -189,7 +198,7 @@ class GeminiProvider:
         )
 
         if not response.text:
-            self._warn_empty_response(response, "response")
+            self._handle_empty_response(response, "response")
             return ""
 
         return response.text.strip()
@@ -222,7 +231,7 @@ class GeminiProvider:
         )
 
         if not response.text:
-            self._warn_empty_response(response, "JSON response")
+            self._handle_empty_response(response, "JSON response")
             return {}
 
         return json.loads(response.text)

@@ -6,6 +6,10 @@ from typing import Any
 from newsbot.constants import TZ
 
 
+class BlockedResponseError(RuntimeError):
+    """The provider blocked the prompt; a retry gives the same block."""
+
+
 def _today() -> str:
     return datetime.now(TZ).date().isoformat()
 

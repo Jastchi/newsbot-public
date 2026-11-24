@@ -407,3 +407,49 @@ class TestGeminiProviderRetry:
                 mock_client.models.generate_content.call_count
                 == GEMINI_MAX_RETRIES
             )
+
+
+class TestGeminiBlockedResponse:
+    """Blocked prompts raise once; real empty completions return ''."""
+
+    @staticmethod
+    def _provider(response):
+        from newsbot.llm_provider import GeminiProvider
+
+        config = config_models.ConfigModel(
+            llm=config_models.LLMConfigModel(provider="gemini"),
+        )
+        with (
+            patch.dict("os.environ", {"GEMINI_API_KEY": "k"}),
+            patch("google.genai.Client") as client_class,
+        ):
+            client = client_class.return_value
+            client.models.generate_content.return_value = response
+            return GeminiProvider(config), client
+
+    @staticmethod
+    def _response(*, candidates, block_reason=None):
+        response = MagicMock()
+        response.text = None
+        response.candidates = candidates
+        response.prompt_feedback.block_reason = block_reason
+        return response
+
+    @pytest.mark.parametrize("method", ["generate", "chat"])
+    def test_blocked_raises_without_retry(self, method):
+        from newsbot.llm_provider import BlockedResponseError
+
+        provider, client = self._provider(
+            self._response(candidates=None, block_reason="PROHIBITED_CONTENT"),
+        )
+        arg = "p" if method == "generate" else [{"role": "user", "content": "p"}]
+        with pytest.raises(BlockedResponseError, match="PROHIBITED_CONTENT"):
+            getattr(provider, method)(arg, {})
+        assert client.models.generate_content.call_count == 1
+
+    @pytest.mark.parametrize("method", ["generate", "chat"])
+    def test_real_empty_completion_returns_empty(self, method):
+        candidate = MagicMock()
+        provider, _ = self._provider(self._response(candidates=[candidate]))
+        arg = "p" if method == "generate" else [{"role": "user", "content": "p"}]
+        assert getattr(provider, method)(arg, {}) == ""
