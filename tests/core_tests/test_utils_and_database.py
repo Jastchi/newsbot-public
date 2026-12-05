@@ -106,6 +106,20 @@ class TestLLMProvider:
             provider = get_llm_provider(config)
             assert isinstance(provider, GeminiProvider)
 
+    def test_gemini_client_uses_v1beta(self, monkeypatch):
+        """JSON mode is only enabled on the v1beta API."""
+        from newsbot.llm_provider import GeminiProvider
+        from utilities.models import ConfigModel, LLMConfigModel
+
+        monkeypatch.setenv("GEMINI_API_KEY", "test-api-key")
+        config = ConfigModel(llm=LLMConfigModel(provider="gemini"))
+
+        with patch("google.genai.Client") as client_class:
+            GeminiProvider(config)
+
+        http_options = client_class.call_args.kwargs["http_options"]
+        assert http_options.api_version == "v1beta"
+
     def test_ollama_provider_generate(self):
         """Test OllamaProvider.generate method."""
         from newsbot.llm_provider import OllamaProvider

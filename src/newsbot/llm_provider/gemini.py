@@ -142,7 +142,11 @@ class GeminiProvider:
 
         # Create the client
         logger.info("Initializing Gemini API client...")
-        self.client = genai.Client(api_key=api_key)
+        # The SDK defaults to v1, which rejects JSON mode (chat_json)
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(api_version="v1beta"),
+        )
         self._types = types
 
         logger.info(
