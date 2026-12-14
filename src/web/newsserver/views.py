@@ -1018,7 +1018,7 @@ class NewsSchedulerDashboardView(TemplateView):
                 else:
                     local_dt = new_dt.astimezone(TZ)
                 config.scheduler_weekly_analysis_day_of_week = (
-                    PYTHON_WEEKDAY_TO_DAY_NAME.get(local_dt.weekday())
+                    PYTHON_WEEKDAY_TO_DAY_NAME[local_dt.weekday()]
                 )
                 config.scheduler_weekly_analysis_hour = local_dt.hour
                 config.scheduler_weekly_analysis_minute = local_dt.minute

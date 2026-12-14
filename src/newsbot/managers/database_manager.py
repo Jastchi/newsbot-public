@@ -185,7 +185,9 @@ class DatabaseManager:
                 content=db_art.content or "",
                 source=db_art.source,
                 url=db_art.url,
-                published_date=db_art.published_date,
+                published_date=(
+                    db_art.published_date or db_art.scraped_date
+                ),
                 scraped_date=db_art.scraped_date,
                 summary=db_art.summary,
             )

@@ -30,6 +30,12 @@
       "matchManagers": ["pep621"],
       "matchPackageNames": ["tenacity"],
       "allowedVersions": "<9.2.0"
+    },
+    {
+      "description": "TODO(revisit): supabase 2.34.1 requires httpx<0.29. Remove once supabase relaxes the cap.",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["httpx"],
+      "allowedVersions": "<0.29.0"
     }
   ]
 }

@@ -52,31 +52,26 @@ def is_canonical_host(request: HttpRequest) -> bool:
     return request_host(request) == settings.SITE_DOMAIN
 
 
-def _canonical_path_prefix() -> str:
-    return f"{settings.CANONICAL_SITE_URL}{settings.FORCE_SCRIPT_NAME}"
-
-
 def build_canonical_absolute_uri(
     request: HttpRequest,
     path: str,
 ) -> str:
-    """Build an absolute URL using the configured canonical site."""
+    """
+    Build an absolute URL using the configured canonical site.
+
+    ``path`` already carries ``FORCE_SCRIPT_NAME``, as ``request.path``
+    and ``reverse()`` results do.
+    """
     if settings.CANONICAL_SITE_URL:
-        return f"{_canonical_path_prefix()}{path}"
+        return f"{settings.CANONICAL_SITE_URL}{path}"
     if request.get_host():
         return request.build_absolute_uri(path)
     return path
 
 
 def build_canonical_page_url(request: HttpRequest) -> str:
-    """Return the canonical URL for the current page."""
-    if settings.CANONICAL_SITE_URL:
-        url = f"{_canonical_path_prefix()}{request.path}"
-        query = request.META.get("QUERY_STRING", "")
-        if query:
-            url = f"{url}?{query}"
-        return url
-    return request.build_absolute_uri()
+    """Return the canonical URL for the current page, without query."""
+    return build_canonical_absolute_uri(request, request.path)
 
 
 def site_origin(request: HttpRequest) -> str:

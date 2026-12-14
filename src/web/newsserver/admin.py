@@ -1,7 +1,7 @@
 """Admin configuration for the newsserver app."""
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, ClassVar, Protocol, cast
+from typing import ClassVar, Protocol, cast
 
 from django import forms
 from django.contrib import admin, messages
@@ -21,11 +21,6 @@ from .models import (
     Topic,
 )
 from .widgets import OptionalColorWidget
-
-if TYPE_CHECKING:
-    from datetime import datetime
-
-
 
 
 class DisplayMethod(Protocol):
@@ -329,8 +324,7 @@ class NewsConfigAdmin(admin.ModelAdmin):
 
     def created_at_date(self, obj: NewsConfig) -> str:
         """Display created_at date."""
-        created_at = cast("datetime", obj.created_at)
-        return created_at.strftime("%Y-%m-%d")
+        return obj.created_at.strftime("%Y-%m-%d")
 
     def subscriber_count(self, obj: NewsConfig) -> str:
         """Display count of subscribers for this config."""

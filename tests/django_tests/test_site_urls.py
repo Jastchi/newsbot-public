@@ -98,3 +98,27 @@ class TestSiteUrlHelpers:
         assert url == (
             "https://thenewsbot.net/accounts/login-by-email/verify/abc123/"
         )
+
+    @override_settings(
+        CANONICAL_SITE_URL="https://thenewsbot.net",
+        FORCE_SCRIPT_NAME="",
+    )
+    def test_canonical_page_url_drops_query(self, rf):
+        from web.newsserver.site_urls import build_canonical_page_url
+
+        request = rf.get("/privacy/?tp=c8a01e&utm_source=x")
+        assert build_canonical_page_url(request) == (
+            "https://thenewsbot.net/privacy/"
+        )
+
+    @override_settings(
+        CANONICAL_SITE_URL="https://thenewsbot.net",
+        FORCE_SCRIPT_NAME="/newsbot",
+    )
+    def test_canonical_page_url_has_script_prefix_once(self, rf):
+        from web.newsserver.site_urls import build_canonical_page_url
+
+        request = rf.get("/privacy/")
+        assert build_canonical_page_url(request) == (
+            "https://thenewsbot.net/newsbot/privacy/"
+        )
