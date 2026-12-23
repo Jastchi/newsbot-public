@@ -3,26 +3,25 @@
   landing.html. Owns its markup, styling, and behaviour.
 
   Contract with the host page:
-   - It themes from CSS variables defined on the page (--surface, --ink, --tint,
-     --edge, --rule, --shadow, --accent, --p ...), so it re-tints with the page.
-   - It exposes a global `CLUSTER` with .init(d) / .recolor(d) / .reshuffle(d),
-     where `d` is a derived-palette object (see derivePalette in landing.html).
-     The host calls these on first paint and on palette shuffle.
+   - It themes from CSS variables defined on the page (--surface, --ink,
+     --edge, --rule, --p ...).
+   - It exposes a global `CLUSTER` with .init() / .reshuffle(), which the host
+     calls on first paint and on palette shuffle.
 
   Node colours encode SENTIMENT (tone), not the palette: each article dot is
   coloured by its own tone, and each cluster's core node by the average tone of
-  its articles. The palette still themes the edges, rings, and the rest of page.
+  its articles.
 {% endcomment %}
 
 <style>
   /* ── clustering visualization ─────────────────────────────────── */
   .viz-wrap { position:relative; }
   .viz-card {
-    background:var(--surface); border:1px solid var(--rule); border-radius:4px;
-    box-shadow:0 30px 60px -28px var(--shadow); overflow:hidden;
+    container-type:inline-size; background:var(--surface); border:1px solid var(--rule); padding:0 18px;
   }
   #cluster-svg { display:block; width:100%; height:auto; background:transparent; }
   #cluster-svg line { stroke: var(--edge); }
+  #cluster-svg circle[data-role="core"] { stroke: var(--surface); }
   #cluster-svg circle[data-hit] { cursor:pointer; }
   /* touch screens: tiny SVG dots are hard to tap, so enlarge the hit targets.
      CSS `r` overrides the presentation attribute the JS sets. */
@@ -31,29 +30,31 @@
     #cluster-svg circle[data-role="noise"] { r:7px; }
   }
   .viz-foot {
-    padding:10px 14px; border-top:1px solid var(--rule);
-    font-family:'JetBrains Mono',monospace; font-size:0.67rem; color:var(--ink-3); display:flex; justify-content:space-between; gap:10px;
+    padding:10px 0; border-top:1px solid var(--rule);
+    font-size:0.8rem; color:var(--ink-3); display:flex; justify-content:space-between; gap:10px;
   }
   .viz-foot b { color:var(--ink-2); font-weight:600; }
   .viz-legend {
-    padding:9px 14px 12px; display:flex; align-items:center; flex-wrap:wrap; gap:0;
+    padding:9px 0 12px; display:flex; align-items:center; flex-wrap:wrap; gap:0;
     border-top:1px solid var(--rule);
-    font-family:'JetBrains Mono',monospace; font-size:0.62rem; letter-spacing:0.06em; text-transform:uppercase; color:var(--ink-3);
+    font-size:0.8rem; color:var(--ink-3);
   }
   .viz-legend b { color:var(--ink-2); font-weight:600; margin-right:4px; }
   .viz-legend i { width:9px; height:9px; border-radius:50%; display:inline-block; margin:0 5px 0 11px; }
   .viz-legend i:first-of-type { margin-left:6px; }
 
   .viz-stage { position:relative; }
+  /* headlines wrap to three lines in a narrow card and outgrow the graphic */
+  @container (max-width:470px){ .viz-stage { margin-block:32px 52px; } }
   .story-label {
     position:absolute; z-index:3; max-width:42%;
-    font-family:'Fraunces',serif; font-weight:600; font-size:0.78rem; line-height:1.16;
+    font-weight:700; font-size:0.76rem; line-height:1.16;
     color:var(--ink); cursor:default; padding:2px 0;
   }
   .story-label .eyrow {
     display:flex; align-items:center; gap:5px; margin-bottom:3px;
-    font-family:'JetBrains Mono',monospace; font-weight:500; font-size:0.55rem;
-    letter-spacing:0.1em; text-transform:uppercase; color:var(--accent);
+    font-weight:500; font-size:0.72rem;
+    color:var(--ink-3);
   }
   .story-label .eyrow i { width:6px; height:6px; border-radius:50%; background:var(--p); display:inline-block; }
   .story-label[data-side="right"] { text-align:right; }
@@ -65,14 +66,14 @@
      card to match the rest of the page. */
   .viz-tip {
     position:absolute; z-index:12; pointer-events:none; max-width:230px;
-    background:var(--surface); border:1px solid var(--rule); border-radius:7px;
-    box-shadow:0 16px 38px -12px var(--shadow); padding:12px 13px;
-    font-family:'Inter',sans-serif; font-size:0.74rem; line-height:1.5; color:var(--ink-2);
+    background:var(--surface); border:1px solid var(--rule); border-radius:3px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.15); padding:12px 13px;
+    font-size:0.74rem; line-height:1.5; color:var(--ink-2);
     transition:opacity .12s; opacity:0;
   }
   .viz-tip.on { opacity:1; }
-  .viz-tip .th { display:block; font-family:'Fraunces',serif; font-weight:600; font-size:0.84rem; color:var(--ink); margin-bottom:5px; line-height:1.2; }
-  .viz-tip .src { display:block; margin-top:7px; font-family:'JetBrains Mono',monospace; font-size:0.6rem; letter-spacing:0.04em; text-transform:uppercase; color:var(--ink-3); }
+  .viz-tip .th { display:block; font-weight:700; font-size:0.84rem; color:var(--ink); margin-bottom:5px; line-height:1.2; }
+  .viz-tip .src { display:block; margin-top:7px; font-size:0.8rem; color:var(--ink-3); }
 </style>
 
 <div class="viz-wrap">
@@ -86,7 +87,7 @@
       <span><b id="vf-stories">0</b> stories</span>
       <span><b id="vf-noise">0</b> dropped as noise</span>
     </div>
-    <div class="viz-legend"><b>tone</b>
+    <div class="viz-legend"><b>Tone</b>
       <i style="background:#d64545"></i>negative
       <i style="background:#9aa3b2"></i>neutral
       <i style="background:#2e9e6b"></i>positive
@@ -259,9 +260,8 @@ var CLUSTER = (function(){
     document.getElementById('vf-noise').textContent = noise.length;
   }
 
-  function paint(d){
-    // nodes are tone-coloured; the palette still themes the core ring + noise
-    cores.forEach(function(c){ c.el.setAttribute('fill', toneColor(c.tone)); c.el.setAttribute('cx',c.x); c.el.setAttribute('cy',c.y); c.el.setAttribute('stroke', d.tint); c.el.setAttribute('stroke-width',3.5); });
+  function paint(){
+    cores.forEach(function(c){ c.el.setAttribute('fill', toneColor(c.tone)); c.el.setAttribute('cx',c.x); c.el.setAttribute('cy',c.y); c.el.setAttribute('stroke-width',3.5); });
     pts.forEach(function(p){ p.el.setAttribute('fill', toneColor(p.art.t)); p.line.setAttribute('stroke-width',1.4); });
     noise.forEach(function(nd){ nd.el.setAttribute('fill', toneColor(nd.art.t)); nd.el.setAttribute('cx',nd.x); nd.el.setAttribute('cy',nd.y); nd.el.setAttribute('opacity',0.85); });
   }
@@ -297,9 +297,8 @@ var CLUSTER = (function(){
   }
 
   return {
-    init:function(d){ layout(); paint(d); animateIn(); },
-    recolor:function(d){ paint(d); },
-    reshuffle:function(d){ hideTip(); layout(); paint(d); animateIn(); },
+    init:function(){ layout(); paint(); animateIn(); },
+    reshuffle:function(){ hideTip(); layout(); paint(); animateIn(); },
     toneColor:toneColor  // shared so other parts of the page can match the scale
   };
 })();

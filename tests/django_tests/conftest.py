@@ -42,6 +42,44 @@ def _no_outbound_resend(settings):
     settings.RESEND_API_KEY = ""
 
 
+@pytest.fixture(scope="session")
+def launch_chromium():
+    """Return a launcher that skips the test when Chromium is unusable."""
+
+    def _launch(playwright):
+        try:
+            return playwright.chromium.launch(headless=True)
+        except Exception as e:
+            err = str(e).lower()
+            if (
+                "executable doesn't exist" in err
+                or "playwright install" in err
+                or "browser not found" in err
+            ):
+                pytest.skip(
+                    "Playwright browsers not installed. Run: playwright install"
+                )
+            if "target" in err and "closed" in err:
+                pytest.skip(
+                    "Browser crashed or closed (e.g. SIGSEGV in sandbox). "
+                    "Run outside sandbox or ensure Playwright browsers are installed."
+                )
+            raise
+
+    return _launch
+
+
+@pytest.fixture
+def chromium(launch_chromium):
+    """A headless Chromium browser."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = launch_chromium(p)
+        yield browser
+        browser.close()
+
+
 @pytest.fixture
 def admin_user(db):
     """Create or get a superuser (Subscriber with is_staff/is_superuser) for admin access."""

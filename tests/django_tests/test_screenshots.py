@@ -127,7 +127,9 @@ _SCREENSHOT_AVAILABLE_APPS = (
 class TestWebInterfaceScreenshots:
     """Test suite for capturing screenshots of all web interface tabs."""
 
-    def test_screenshot_all_tabs(self, django_live_server, screenshot_dir):
+    def test_screenshot_all_tabs(
+        self, django_live_server, screenshot_dir, launch_chromium
+    ):
         """
         Capture screenshots of all navigation tabs and admin pages.
 
@@ -146,24 +148,7 @@ class TestWebInterfaceScreenshots:
         admin_user = sample_data["admin_user"]
 
         with sync_playwright() as p:
-            try:
-                browser = p.chromium.launch(headless=True)
-            except Exception as e:
-                err = str(e).lower()
-                if (
-                    "executable doesn't exist" in err
-                    or "playwright install" in err
-                    or "browser not found" in err
-                ):
-                    pytest.skip(
-                        "Playwright browsers not installed. Run: playwright install"
-                    )
-                if "target" in err and "closed" in err:
-                    pytest.skip(
-                        "Browser crashed or closed (e.g. SIGSEGV in sandbox). "
-                        "Run outside sandbox or ensure Playwright browsers are installed."
-                    )
-                raise
+            browser = launch_chromium(p)
 
             context = browser.new_context(
                 viewport={"width": 1920, "height": 1080},

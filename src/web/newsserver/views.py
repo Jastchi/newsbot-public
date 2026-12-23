@@ -262,9 +262,8 @@ class LandingView(TemplateView):
 
         palettes = published_palettes()
         chosen = secrets.choice(palettes)
-        # The server-rendered ``:root`` uses --m in CSS gradients, so
-        # it needs a real colour; fall back to the primary when a
-        # config has no middle. (The client's derivePalette matches.)
+        # Fall back to the primary when a config has no middle. (The
+        # client's derivePalette matches.)
         middle = chosen["m"] or chosen["p"]
         derived = derive_color_palette(chosen["p"], chosen["s"], middle)
         ctx["palettes"] = palettes
@@ -272,15 +271,8 @@ class LandingView(TemplateView):
             "p": chosen["p"],
             "s": chosen["s"],
             "m": middle,
-            "headline": derived["hero_color_headline"],
-            "muted": derived["hero_color_muted"],
-            "tint": derived["hero_color_tint"],
-            "ruleAcc": derived["hero_color_border"],
-            "accent": derived["hero_color_accent"],
-            "link": derived["hero_color_link_dark"],
-            "shadow": derived["hero_shadow"],
-            "storyShadow": derived["hero_story_shadow"],
-            "btnLabel": derived["hero_color_btn_label"],
+            "pLight": derived["hero_color_primary_on_light"],
+            "pDark": derived["hero_color_primary_on_dark"],
         }
 
         ctx["app_login_url"], ctx["app_home_url"] = _app_urls()

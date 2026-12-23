@@ -1,8 +1,16 @@
-"""Color derivation utilities for email templates."""
+"""Color derivation utilities for email templates and the site."""
 
 import colorsys
+from functools import lru_cache
 
 _L_MID = 0.5
+
+# Lightest dark-mode background the accent sits on (--surface in
+# landing.html); --paper is darker, so it passes there as well.
+_DARK_SURFACE = "#141821"
+_WHITE = "#ffffff"
+_MIN_CONTRAST = 4.5  # WCAG AA, normal text
+_SRGB_LINEAR_MAX = 0.04045
 
 
 def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
@@ -24,6 +32,31 @@ def _hls_to_hex(h: float, lightness: float, s: float) -> str:
     s = max(0.0, min(1.0, s))
     r, g, b = colorsys.hls_to_rgb(h, lightness, s)
     return _rgb_to_hex(round(r * 255), round(g * 255), round(b * 255))
+
+
+def _luminance(hex_color: str) -> float:
+    """Return the WCAG relative luminance (0-1)."""
+    r, g, b = (
+        c / 12.92 if c <= _SRGB_LINEAR_MAX else ((c + 0.055) / 1.055) ** 2.4
+        for c in (v / 255 for v in _hex_to_rgb(hex_color))
+    )
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(color_a: str, color_b: str) -> float:
+    """Return the WCAG contrast ratio (1-21) of two hex colors."""
+    lum_a, lum_b = _luminance(color_a), _luminance(color_b)
+    return (max(lum_a, lum_b) + 0.05) / (min(lum_a, lum_b) + 0.05)
+
+
+@lru_cache(maxsize=256)  # derived on every themed page request
+def _ensure_contrast(color: str, background: str, step: float) -> str:
+    """Shift lightness by step until color reads on background."""
+    h, lightness, s = _hex_to_hls(color)
+    while contrast_ratio(color, background) < _MIN_CONTRAST:
+        lightness += step
+        color = _hls_to_hex(h, lightness, s)
+    return color
 
 
 def derive_dark_palette(primary: str, secondary: str) -> dict[str, str]:
@@ -80,7 +113,9 @@ def derive_color_palette(
     """
     Derive a full email color palette from brand hex colors.
 
-    Supports two or three input colors.
+    Supports two or three input colors. The landing page ports the
+    on-light and on-dark primaries to JavaScript (derivePalette in
+    landing.html); keep both identical.
 
     Args:
         primary: Primary hex color (gradient start, accents, links).
@@ -137,4 +172,14 @@ def derive_color_palette(
         "hero_color_accent": accent,
         "hero_color_link_dark": link_dark,
         "hero_color_btn_label": btn_label,
+        "hero_color_primary_on_light": _ensure_contrast(
+            primary,
+            _WHITE,
+            -0.01,
+        ),
+        "hero_color_primary_on_dark": _ensure_contrast(
+            primary,
+            _DARK_SURFACE,
+            0.01,
+        ),
     }
